@@ -14,7 +14,12 @@ with sync_playwright() as p:
     pg=b.new_page(viewport={'width':414,'height':900}); pg._errs=[]
     pg.on('pageerror',lambda e:pg._errs.append(str(e)))
     pg.goto(URI,wait_until='load'); pg.evaluate('obFinish()')
-    LATEST=pg.evaluate("()=>LATEST_VC")
+    # version.json は単一ソース。テストでは LATEST_VC を実行時に固定して判定を検証する。
+    LATEST=39
+    pg.evaluate("LATEST_VC=%d" % LATEST)
+    # ⓪ LATEST_VC未取得(null)なら、古いVCネイティブでも非表示（fetch失敗時の誤通知防止）
+    pg.evaluate("var _b=LATEST_VC; LATEST_VC=null; window.AndroidBridge={openPlayStore:function(){}}; window.__APP_VC=1; go('today'); renderUpdateBanner(); window.__nullhide=(function(){var e=document.getElementById('update-banner');return getComputedStyle(e).display==='none';})(); LATEST_VC=_b;")
+    rec('NULL_LATEST_HIDDEN', pg.evaluate("()=>window.__nullhide"))
     # ① ブラウザ(ブリッジ無し)＝古いVC注入でも非表示
     pg.evaluate("window.AndroidBridge=undefined; window.__APP_VC=1; go('today'); renderUpdateBanner();"); pg.wait_for_timeout(30)
     rec('BROWSER_HIDDEN', not visible(pg))

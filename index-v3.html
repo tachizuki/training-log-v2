@@ -910,10 +910,12 @@ textarea.cf-in{resize:none;line-height:1.5;}
 <script>
 /* アプリのバージョン表記（日付ベースで一意・修正のたびに更新）。お問い合わせ等のメタに使用。 */
 const APP_VERSION = 'v20260623e';
-// アップデート告知バナー: リリースのたびに build.gradle の versionCode と揃える。
+// アップデート告知バナー。最新versionは version.json（build.gradleと同一の単一ソース）から取得。
 // installed(=ネイティブが注入する window.__APP_VC) < LATEST_VC のネイティブ利用者にだけ「更新」を促す。
-const LATEST_VC = 39;
+// 取得できない間は null（＝出さない・誤通知防止）。ズレはbuild.gradleとの単一ソース化で構造的に発生しない。
+let LATEST_VC = null;
 const UPDATE_MSG = { ja:'新しいバージョンがあります', en:'A new version is available' };
+(function loadLatestVC(){ try{ fetch('version.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(v){ if(v&&typeof v.versionCode==='number'){ LATEST_VC=v.versionCode; if(typeof renderUpdateBanner==='function') renderUpdateBanner(); } }).catch(function(){}); }catch(e){} })();
 /* ===== i18n（自動判定＋設定で手動切替。未翻訳キーは日本語フォールバック） ===== */
 const I18N = {
   ja: {
@@ -1457,7 +1459,7 @@ function renderToday(){
 function renderUpdateBanner(){
   const el=document.getElementById('update-banner'); if(!el) return;
   const vc=(typeof window.__APP_VC==='number')?window.__APP_VC:null;
-  const show = (typeof AndroidBridge!=='undefined') && vc!=null && vc<LATEST_VC && localStorage.getItem('update_dismissed')!==String(LATEST_VC);
+  const show = (typeof AndroidBridge!=='undefined') && vc!=null && LATEST_VC!=null && vc<LATEST_VC && localStorage.getItem('update_dismissed')!==String(LATEST_VC);
   if(show){ const m=document.getElementById('update-msg'); if(m) m.textContent=(UPDATE_MSG[LANG]||UPDATE_MSG.ja); }
   el.style.display = show?'flex':'none';
 }

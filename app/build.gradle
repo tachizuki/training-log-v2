@@ -11,6 +11,17 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// バージョンの単一の真実 = version.json（build.gradle と Web の両方がこれを読む → ズレ防止）。
+// リリース時はこの1ファイルだけ更新すればよい。存在しない場合はフォールバック値。
+def appVersionCode = 39
+def appVersionName = "1.1.28"
+def versionJsonFile = rootProject.file("version.json")
+if (versionJsonFile.exists()) {
+    def vj = new groovy.json.JsonSlurper().parse(versionJsonFile)
+    appVersionCode = vj.versionCode as int
+    appVersionName = vj.versionName as String
+}
+
 android {
     namespace 'com.traininglog.app'
     compileSdk 35
@@ -19,8 +30,8 @@ android {
         applicationId "com.traininglog.app"
         minSdk 26
         targetSdk 35
-        versionCode 39
-        versionName "1.1.28"
+        versionCode appVersionCode
+        versionName appVersionName
     }
 
     signingConfigs {
