@@ -691,6 +691,11 @@ class MainActivity : AppCompatActivity() {
                         document.documentElement.style.setProperty('--sab','${sab}px');
                     """.trimIndent(), null)
                 }
+                // インストール済みAPKのバージョンをWebへ注入（アップデート告知バナーの判定用）
+                view.evaluateJavascript(
+                    "window.__APP_VC=${BuildConfig.VERSION_CODE};window.__APP_VN='${BuildConfig.VERSION_NAME}';if(window.renderUpdateBanner)renderUpdateBanner();",
+                    null
+                )
                 // ページ読み込み完了後にFirebase認証状態を復元
                 val user = auth.currentUser
                 if (user != null) {
