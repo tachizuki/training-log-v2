@@ -162,6 +162,8 @@ body{background:#000;color:var(--text);font-family:'Noto Sans JP',sans-serif;}
 .meal-ok:active{opacity:0.85;}
 .pad-grid .pad-spacer{background:none;border:none;cursor:default;}
 .pad-grid .ok1{background:var(--acc);color:#101214;border:none;font-family:'Noto Sans JP';font-size:15px;font-weight:900;}
+.pad-grid .subok{background:var(--surface);border:1px solid var(--acc);color:var(--acc);font-family:'Noto Sans JP';font-size:14px;font-weight:800;}
+.pad-grid .pad-spacer{pointer-events:none;}
 .sheet-ov{position:absolute;inset:0;background:rgba(0,0,0,0.6);z-index:48;display:none;}
 .sheet-ov.open{display:block;}
 .sheet{position:absolute;left:0;right:0;bottom:0;z-index:50;background:#15181c;border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:16px 18px calc(30px + var(--sab));transform:translateY(110%);visibility:hidden;pointer-events:none;transition:transform .22s ease, visibility 0s linear .22s;}
@@ -745,10 +747,9 @@ textarea.cf-in{resize:none;line-height:1.5;}
       </div>
       <div class="pad-grid">
         <button onclick="padKey('1')">1</button><button onclick="padKey('2')">2</button><button onclick="padKey('3')">3</button><button onclick="padKey('back')">⌫</button>
-        <button onclick="padKey('4')">4</button><button onclick="padKey('5')">5</button><button onclick="padKey('6')">6</button>
-        <button class="okbtn" onclick="padDone()" data-i18n="confirm">確定</button>
-        <button onclick="padKey('7')">7</button><button onclick="padKey('8')">8</button><button onclick="padKey('9')">9</button>
-        <button onclick="padKey('.')">.</button><button onclick="padKey('0')">0</button><button onclick="padKey('clear')">C</button>
+        <button onclick="padKey('4')">4</button><button onclick="padKey('5')">5</button><button onclick="padKey('6')">6</button><button onclick="padKey('clear')">C</button>
+        <button onclick="padKey('7')">7</button><button onclick="padKey('8')">8</button><button onclick="padKey('9')">9</button><button class="okbtn" onclick="padDone()" data-i18n="confirm">確定</button>
+        <button class="pad-spacer" tabindex="-1"></button><button onclick="padKey('0')">0</button><button onclick="padKey('.')">.</button>
       </div>
     </div>
 
@@ -768,11 +769,9 @@ textarea.cf-in{resize:none;line-height:1.5;}
       </div>
       <div class="pad-grid">
         <button onclick="mKey('1')">1</button><button onclick="mKey('2')">2</button><button onclick="mKey('3')">3</button><button onclick="mKey('back')">⌫</button>
-        <button onclick="mKey('4')">4</button><button onclick="mKey('5')">5</button><button onclick="mKey('6')">6</button>
-        <button class="okbtn" id="mpad-ok" onclick="mealNext()">次へ</button>
-        <button onclick="mKey('7')">7</button><button onclick="mKey('8')">8</button><button onclick="mKey('9')">9</button>
-        <button onclick="mKey('.')">.</button><button onclick="mKey('0')">0</button><button onclick="mKey('clear')">C</button>
-        <button class="ok1" onclick="mealCommit()" data-i18n="confirm">確定</button>
+        <button onclick="mKey('4')">4</button><button onclick="mKey('5')">5</button><button onclick="mKey('6')">6</button><button onclick="mKey('clear')">C</button>
+        <button onclick="mKey('7')">7</button><button onclick="mKey('8')">8</button><button onclick="mKey('9')">9</button><button class="subok" id="mpad-ok" onclick="mealNext()">次へ</button>
+        <button class="pad-spacer" tabindex="-1"></button><button onclick="mKey('0')">0</button><button onclick="mKey('.')">.</button><button class="ok1" onclick="mealCommit()" data-i18n="confirm">確定</button>
       </div>
     </div>
 
