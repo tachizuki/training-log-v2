@@ -2083,18 +2083,12 @@ function roadmapPlan(){
   const cd=DB.contestDate(), cw=DB.contestWeight(); if(!cd||cw==null) return null;
   const recs=DB.records().filter(r=>r.weight!=null).sort((a,b)=>a.date.localeCompare(b.date));
   if(!recs.length) return null;
-  const nearestRec=(target)=>{ let best=recs[0],bd=Math.abs(new Date(recs[0].date)-new Date(target)); recs.forEach(r=>{const d=Math.abs(new Date(r.date)-new Date(target)); if(d<bd){bd=d;best=r;}}); return best; };
-  let startDate, startWeight;
-  const peak=localStorage.getItem('peak_date')||'';
-  if(peak && peak<cd){
-    // ピーク日（減量の最重量起点）から大会日へ按分。起点体重＝ピーク日当日の記録、無ければ最も近い記録。
-    startDate=peak; startWeight=nearestRec(peak).weight;
-  } else {
-    // ピーク日未設定時のフォールバック: 最初の記録。ただし大会20週前より古ければ20週前起点（按分が薄まりすぎ防止）
-    const cap=fmt(new Date(new Date(cd+'T00:00:00').getTime()-140*86400000));
-    const anchor=(recs[0].date<cap)?cap:recs[0].date;
-    const best=nearestRec(anchor); startDate=best.date; startWeight=best.weight;
-  }
+  // 按分の起点＝記録の中で最も重かった日（減量のピーク＝スタート）。手動の「ピーク日」設定には依存しない。
+  // 探索は直近の大会prep範囲(大会140日前以降)に限定し、無ければ全記録から（古いバルク期の重量を拾わないため）。
+  const cap=fmt(new Date(new Date(cd+'T00:00:00').getTime()-140*86400000));
+  const inWin=recs.filter(r=>r.date>=cap); const pool=inWin.length?inWin:recs;
+  let peakRec=pool[0]; pool.forEach(r=>{ if(r.weight>peakRec.weight) peakRec=r; });
+  const startDate=peakRec.date, startWeight=peakRec.weight;
   if(startDate>=cd || startWeight<=cw) return {startDate, startWeight, endDate:cd, endWeight:cw, trivial:true};
   return {startDate, startWeight, endDate:cd, endWeight:cw};
 }
