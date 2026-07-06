@@ -2342,9 +2342,17 @@ function onTimerDone(){
   }
 }
 
-/* ===== ストップウォッチ（簡易） ===== */
-let swRunning=false, swS=0, swTimer=null;
-function toggleSw(){ swRunning=!swRunning; document.getElementById('sw-btn').textContent=swRunning?t('sw_stop'):t('start'); if(swRunning){ swTimer=setInterval(()=>{swS++; const m=Math.floor(swS/60),s=swS%60; document.getElementById('sw').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');},1000);} else clearInterval(swTimer); }
+/* ===== ストップウォッチ（タイムスタンプ基準・タスクキルされても経過込みで自動再開） ===== */
+let swRunning=false, swStart=0, swFrozen=0, swTimer=null;
+function swElapsed(){ return swRunning ? swFrozen + Math.floor((Date.now()-swStart)/1000) : swFrozen; }
+function swRender(){ const e=Math.max(0,swElapsed()); const h=Math.floor(e/3600), m=Math.floor((e%3600)/60), s=e%60; const el=document.getElementById('sw'); if(el) el.textContent=(h>0?(h+':'+String(m).padStart(2,'0')):String(m).padStart(2,'0'))+':'+String(s).padStart(2,'0'); const btn=document.getElementById('sw-btn'); if(btn) btn.textContent=swRunning?t('sw_stop'):t('start'); }
+function swPersist(){ try{ localStorage.setItem('sw_state', JSON.stringify({running:swRunning,start:swStart,frozen:swFrozen})); }catch(e){} }
+function toggleSw(){
+  if(!swRunning){ swRunning=true; swFrozen=0; swStart=Date.now(); swPersist(); clearInterval(swTimer); swRender(); swTimer=setInterval(swRender,1000); } // 開始＝0から新セッション
+  else { swFrozen=swElapsed(); swRunning=false; swStart=0; swPersist(); clearInterval(swTimer); swTimer=null; swRender(); } // 終了＝停止して値を保持
+}
+// 起動時に前回の状態を復元。計測中だった場合はタスクキル中の経過も含めて再開する。
+function restoreSw(){ try{ const st=JSON.parse(localStorage.getItem('sw_state')||'null'); if(!st){ swRender(); return; } swRunning=!!st.running; swStart=st.start||0; swFrozen=st.frozen||0; clearInterval(swTimer); swTimer=null; if(swRunning && swStart){ swRender(); swTimer=setInterval(swRender,1000); } else { swRunning=false; swRender(); } }catch(e){} }
 
 /* ===== ステータスバー時計 ===== */
 
@@ -2372,6 +2380,7 @@ applyI18n();
 if(typeof AndroidBridge!=='undefined'){ var _sn=document.getElementById('support-note'); if(_sn) _sn.style.display='none'; }
 wireSettingsAutoSave();
 renderToday();
+restoreSw();
 checkOnboarding();
 
 /* BK-007: iOSは物理戻るが無いため、モーダル/シート表示中だけ左上に戻るボタンを出す。
