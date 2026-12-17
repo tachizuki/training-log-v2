@@ -513,6 +513,13 @@ textarea.cf-in{resize:none;line-height:1.5;}
 .sw-pill button{pointer-events:none;font-size:12px;}
 .sw-pill.run{border-color:var(--acc);background:var(--acc-dim);}
 .sw-pill.run button{color:var(--acc);}
+
+/* ===== キーボード表示時に画面が上へずれて見切れる不具合の対策（BK-004と同系統・今日のメモで再発）=====
+   閉じているシートや数字パッドは .viewport の下側の見えない位置に置いてあり、その分だけ .viewport は
+   「見えないがスクロールできる」状態になっていた（overflow:hidden はプログラムやブラウザの自動スクロールでは動く）。
+   文字入力時にブラウザがカーソルを見せようとして .viewport ごと動かすと、画面上部が見切れたまま戻らない。
+   overflow:clip はどんな方法でもスクロールさせないので、ずれ自体が起きなくなる（未対応の古い環境は hidden のまま）。 */
+.phone,.viewport{overflow:clip;}
 </style>
 </head>
 <body>
@@ -1418,7 +1425,37 @@ function importData(file){
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 let _tt; function toast(msg){ const t=document.getElementById('toast'); t.innerHTML=msg; t.classList.add('show'); clearTimeout(_tt); _tt=setTimeout(()=>t.classList.remove('show'),1600); }
 // キーボード表示時に入力欄が隠れないよう、フォーカス時に見える位置へスクロール（type=text/textarea等。カスタム数値パッドは対象外）
-document.addEventListener('focusin', function(e){ const el=e.target; if(!el) return; if(el.closest && el.closest('.sheet, .pad')) return; const tag=(el.tagName||'').toLowerCase(); const isText=(tag==='textarea')||(tag==='input'&&['text','number','search','email','tel','url','date','time'].indexOf((el.type||'text').toLowerCase())>=0&&!el.readOnly); if(!isText) return; setTimeout(function(){ try{ const sc=el.closest('#gym-scroll'); if(sc){ /* 筋トレは内側コンテナだけをスクロール。scrollIntoViewだとAndroidでビジュアルビューポートごと動き、メモを渡り歩くと固定ヘッダーが累積的に見切れるため(BK-004) */ const er=el.getBoundingClientRect(), cr=sc.getBoundingClientRect(); const top=sc.scrollTop + (er.top-cr.top) - (cr.height/2 - er.height/2); sc.scrollTo({top:Math.max(0,top), behavior:'smooth'}); } else { el.scrollIntoView({block:'center', behavior:'smooth'}); } }catch(_){ } }, 280); });
+// 方針(BK-004): 動かすのは「その欄が入っている内側のスクロール枠」だけ。scrollIntoView は使わない。
+//   scrollIntoView はAndroidで外側の枠（本来スクロールしない .phone / .viewport / body）やビジュアルビューポートごと動かし、
+//   画面上部が見切れたまま戻らなくなる。筋トレの一言メモ(#gym-scroll)で起きて直した件と同じ原因で、
+//   今日のメモ（#pg-today）でも起きたため、全画面のスクロール枠（.page.scrollable）に同じ方式を広げた。
+function _kbIsText(el){ if(!el||!el.tagName) return false; const tag=el.tagName.toLowerCase(); return (tag==='textarea')||(tag==='input'&&['text','number','search','email','tel','url','date','time'].indexOf((el.type||'text').toLowerCase())>=0&&!el.readOnly); }
+function _kbScrollBox(el){ return (el&&el.closest)?el.closest('#gym-scroll, .page.scrollable'):null; }
+// 外側の枠がずれていたら元に戻す（何も起きていなければ何もしない）
+function _kbResetOuter(){ try{ [document.scrollingElement, document.body, document.querySelector('.phone'), document.querySelector('.viewport')].forEach(function(n){ if(n && (n.scrollTop||n.scrollLeft)){ n.scrollTop=0; n.scrollLeft=0; } }); if(window.scrollY||window.scrollX) window.scrollTo(0,0); }catch(_){ } }
+// 欄を内側の枠の中央付近へ。onlyIfHidden=true のときは、欄が枠からはみ出している場合だけ動かす（入力中に毎回動かさない）
+function _kbReveal(el, smooth, onlyIfHidden){
+  try{
+    const sc=_kbScrollBox(el);
+    if(sc){
+      const er=el.getBoundingClientRect(), cr=sc.getBoundingClientRect();
+      const hidden=(er.top<cr.top+4)||(er.bottom>cr.bottom-4);
+      if(!onlyIfHidden || hidden){
+        const top=sc.scrollTop + (er.top-cr.top) - (cr.height/2 - er.height/2);
+        sc.scrollTo({top:Math.max(0,top), behavior:smooth?'smooth':'auto'});
+      }
+    }
+  }catch(_){ }
+  _kbResetOuter();
+}
+document.addEventListener('focusin', function(e){ const el=e.target; if(!el) return; if(el.closest && el.closest('.sheet, .pad')) return; if(!_kbIsText(el)) return; setTimeout(function(){ if(document.activeElement===el) _kbReveal(el, true, false); }, 280); });
+// 入力中: ブラウザがカーソルを見せようとして外側の枠を動かすことがあるため、その都度戻す。欄が隠れたときだけ内側の枠で追従する
+document.addEventListener('input', function(e){ const el=e.target; if(!_kbIsText(el)) return; if(el.closest && el.closest('.sheet, .pad')) return; _kbReveal(el, false, true); });
+document.addEventListener('focusout', function(){ setTimeout(_kbResetOuter, 60); });
+// 外側の枠が動いた瞬間に戻す（scrollイベントは伝播しないのでキャプチャで拾う）
+window.addEventListener('scroll', function(e){ const t=e.target; if(t===document || t===document.body || t===document.documentElement || (t&&t.classList&&(t.classList.contains('phone')||t.classList.contains('viewport')))) _kbResetOuter(); }, true);
+// キーボードの開閉で画面の高さが変わったあと: ずれを戻し、入力中の欄が隠れていれば見える位置へ
+if(window.visualViewport){ window.visualViewport.addEventListener('resize', function(){ setTimeout(function(){ _kbResetOuter(); const el=document.activeElement; if(_kbIsText(el) && !(el.closest && el.closest('.sheet, .pad'))) _kbReveal(el, false, true); }, 120); }); }
 // 本番ネイティブが呼ぶトースト（クラウド保存/通知設定/課金メッセージ等）。第2引数isErrorは現状未使用
 function showToast(msg, isError){ toast(msg); }
 // お問い合わせ送信結果のコールバック（sendContactForm後にネイティブが呼ぶ）
