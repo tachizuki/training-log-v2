@@ -2842,7 +2842,7 @@
                         'nutrition_goals','display_name_custom'];
 
   // ==================
-  // 管理者専用機能（moyaki397@gmail.com 等）
+  // 管理者専用機能（オーナー 等）
   // ==================
   function adminForceSync() {
     if (!isAdmin()) return;
@@ -4003,7 +4003,7 @@
   // 管理者アカウント
   // ==================
   // 管理者メールアドレスのリスト（小文字で完全一致比較）
-  const ADMIN_EMAILS = ['moyaki397@gmail.com'];
+  const ADMIN_EMAILS = []; // 旧版では管理者機能を無効化（アドレスを公開ファイルに置かないため。現行は index-v3.html の解放リストを使用）
 
   // クローズドテスト用: プレミアムを自動付与するテスターメール一覧
   // 正式リリース後は空配列に戻すこと

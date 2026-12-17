@@ -78,10 +78,10 @@ with sync_playwright() as p:
 
     # ===== admin 解放 =====
     pg = newpage(b)
-    pg.evaluate("window.currentUser={email:'moyaki397@gmail.com'}; localStorage.removeItem('is_premium');")
+    pg.evaluate("window.currentUser={uid:'t-owner',email:'owner@example.com'}; _grantUid='t-owner'; localStorage.removeItem('is_premium');")  # 解放リストに一致した状態を再現（実アドレスはテストに書かない）
     adm = pg.evaluate("()=>({admin:isAdmin(), prem:isPremium(), real:isPremiumReal()})")
     rec('X-ADM01', adm['admin'] and adm['real'], f'admin unlock -> {adm}')
-    pg.evaluate("window.currentUser={email:'someone@example.com'}; localStorage.removeItem('is_premium');")
+    pg.evaluate("window.currentUser={uid:'t-other',email:'someone@example.com'}; localStorage.removeItem('is_premium');")
     adm2 = pg.evaluate("()=>({admin:isAdmin(), real:isPremiumReal()})")
     rec('X-ADM02', (not adm2['admin']) and (not adm2['real']), f'non-admin -> {adm2}')
     pg.close()
