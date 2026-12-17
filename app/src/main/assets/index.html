@@ -2006,7 +2006,7 @@ function drawWeightChart(start, end, plan){
   const all=DB.records().filter(r=>r.weight!=null).sort((a,b)=>a.date.localeCompare(b.date));
   let ws=all.filter(r=>r.date>=start&&r.date<=end), s2=start;
   if(ws.length<2 && dataPeriod!=='all'){ const pd=(ts(end)-ts(start))/86400000+1; for(let m=1;m<=4&&ws.length<2;m++){ s2=fmt(new Date(ts(start)-m*pd*86400000)); ws=all.filter(r=>r.date>=s2&&r.date<=end); } }
-  if(ws.length<2){ svg.innerHTML='<text x="170" y="74" font-size="11" fill="#545c64" text-anchor="middle">'+t('insufficient')+'</text>'; return; }
+  if(ws.length<2){ svg.innerHTML='<text x="170" y="74" font-size="11" fill="#7d858d" text-anchor="middle">'+t('insufficient')+'</text>'; return; }
   const xStart=ts(s2), xEnd=Math.max(ts(end), ts(ws[ws.length-1].date)), span=(xEnd-xStart)||1;
   const X=v=>10+320*((v-xStart)/span);
   const vals=ws.map(r=>r.weight);
@@ -2029,7 +2029,7 @@ function drawWeightChart(start, end, plan){
     html+=`<circle cx="${lx}" cy="${tgy}" r="3.5" fill="#f87171"/><text x="${(+lx-8)}" y="${(+tgy+(below?12:-7))}" font-size="10" fill="#f87171" text-anchor="end" font-family="Inter" font-weight="700">${t('rm_goal')} ${tgt.toFixed(1)}</text>`; }
   html+=`<circle cx="${lx}" cy="${ly}" r="4.5" fill="#101214" stroke="#c9f04d" stroke-width="3"/><text x="334" y="12" font-size="12" fill="#c9f04d" text-anchor="end" font-family="Inter" font-weight="800">${last.weight.toFixed(1)}<tspan font-size="8" fill="#8b939b"> kg</tspan></text>`;
   // 日付軸ラベル（左/中央/右）
-  [['start',10,xStart],['middle',170,(xStart+xEnd)/2],['end',334,xEnd]].forEach(a=>{ html+=`<text x="${a[1]}" y="137" font-size="8.5" fill="#545c64" text-anchor="${a[0]}" font-family="Inter">${mmdd(fmt(new Date(a[2])))}</text>`; });
+  [['start',10,xStart],['middle',170,(xStart+xEnd)/2],['end',334,xEnd]].forEach(a=>{ html+=`<text x="${a[1]}" y="137" font-size="8.5" fill="#7d858d" text-anchor="${a[0]}" font-family="Inter">${mmdd(fmt(new Date(a[2])))}</text>`; });
   svg.innerHTML=html;
 }
 function renderData(){
