@@ -103,8 +103,10 @@ body{background:#000;color:var(--text);font-family:'Noto Sans JP',sans-serif;}
 .analysis .body b{color:var(--text);}
 .analysis .body .g{color:var(--good);font-weight:700;}
 .analysis .body .w{color:var(--warn);font-weight:700;}
-.gym-top{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 12px;}
-.gym-top h1{font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px;cursor:pointer;}
+.gym-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 4px 10px;flex-shrink:0;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:10px;}
+.gym-top h1{font-size:22px;font-weight:900;display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;}
+.gym-top h1 #gym-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gym-top .sw-pill{flex-shrink:0;}
 .gym-top h1 .car{color:var(--acc);font-size:13px;}
 .sw-pill{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 14px;}
 .sw-pill .t{font-family:'Inter';font-weight:800;font-size:16px;color:var(--acc);}
@@ -585,12 +587,14 @@ textarea.cf-in{resize:none;line-height:1.5;}
         <button class="cal-btn" onclick="openGymCal()" title="履歴">📅</button>
       </div>
 
+      <!-- メニュー選択＋全体ストップウォッチ。datebarと同じくスクロール外の固定ヘッダー（種目が増えても常に見える） -->
+      <div class="gym-top">
+        <h1 onclick="openMenuSheet()"><span id="gym-title">メニュー未選択</span><span class="car">▾</span></h1>
+        <div class="sw-pill"><span class="t num" id="sw">00:00</span><button onclick="toggleSw()" id="sw-btn" data-i18n="start">開始</button></div>
+      </div>
+
       <!-- カードはここだけスクロール（ヘッダーのボタンは巻き込まれない） -->
       <div class="gym-scroll" id="gym-scroll">
-        <div class="gym-top">
-          <h1 onclick="openMenuSheet()"><span id="gym-title">メニュー未選択</span><span class="car">▾</span></h1>
-          <div class="sw-pill"><span class="t num" id="sw">00:00</span><button onclick="toggleSw()" id="sw-btn" data-i18n="start">開始</button></div>
-        </div>
         <div id="gym-cards"></div>
         <button class="big-add" onclick="openExSheet()" data-i18n="add_ex">＋ 種目を追加</button>
       </div>
@@ -1690,6 +1694,14 @@ function saveGymData(){
   localStorage.setItem('gym_data', JSON.stringify(g));
   if(typeof AndroidBridge!=='undefined'){ try{ if(window.currentUser && typeof syncToCloud==='function') syncToCloud(currentUser.uid);}catch(e){} }
 }
+// 前回（curDateより前で直近）の同名種目のsets。無ければnull。メモ引き継ぎ用
+function gymPrevSets(name){
+  const g=DB.gym(); const ds=Object.keys(g).filter(d=>d<curDate).sort().reverse();
+  for(const d of ds){ const ex=(g[d].exercises||[]).find(e=>e.name===name); if(ex&&ex.sets&&ex.sets.length) return ex.sets; }
+  return null;
+}
+// 前回の同じセット番号のメモ（無ければ空）
+function gymPrevMemo(name,si){ const ps=gymPrevSets(name); const m=ps&&ps[si]?ps[si].memo:''; return (typeof m==='string')?m:''; }
 function gymSetMemo(ei,si,val){ if(!gymWork[ei]||!gymWork[ei].sets||!gymWork[ei].sets[si]) return; gymWork[ei].sets[si].memo=val; saveGymData(); }
 // 本番loadGymDataと同じ読み込みロジック: 新形式(日付のみキー)優先、無ければ旧形式(日付_部位キー)をマージして新形式に移行
 function loadGymExercises(date){
@@ -1801,7 +1813,7 @@ function renderGymCards(){
       `<button class="ex-add" style="width:100%;background:none;border:none;border-top:1px solid var(--line);color:var(--sub);padding:14px;font-size:12px;font-weight:700;cursor:pointer;" onclick="gymAddSet(${ei})">${t('add_set')}</button></div>`;
   }).join('');
 }
-function gymAddSet(ei){ gymWork[ei].sets=gymWork[ei].sets||[]; const last=gymWork[ei].sets[gymWork[ei].sets.length-1]; gymWork[ei].sets.push({weight:last?last.weight:null,reps:last?last.reps:null}); saveGymData(); renderGym(); }
+function gymAddSet(ei){ gymWork[ei].sets=gymWork[ei].sets||[]; const last=gymWork[ei].sets[gymWork[ei].sets.length-1]; const _ns={weight:last?last.weight:null,reps:last?last.reps:null}; const _pm=gymPrevMemo(gymWork[ei].name, gymWork[ei].sets.length); if(_pm) _ns.memo=_pm; gymWork[ei].sets.push(_ns); saveGymData(); renderGym(); }
 function gymDelSet(ei,si){ if(!gymWork[ei]||!gymWork[ei].sets) return; gymWork[ei].sets.splice(si,1); saveGymData(); renderGym(); }
 /* ===== 有酸素：種目タイプ別の入力項目（重量×レップではなく） ===== */
 const CARDIO_TYPE_MAP={'ランニング':'run','ウォーキング':'run','トレッドミル':'tread','水泳':'swim','自転車':'bike','エアロバイク':'bike','縄跳び':'other'};
@@ -1845,7 +1857,7 @@ function gymDelEx(ei){ appConfirm(t('confirm_del_ex'), function(){ gymWork.splic
 function gymCopyPrev(ei){
   const name=gymWork[ei].name, g=DB.gym();
   const dates=Object.keys(g).filter(d=>d<curDate).sort().reverse();
-  for(const d of dates){ const ex=(g[d].exercises||[]).find(e=>e.name===name); if(ex&&ex.sets&&ex.sets.length){ gymWork[ei].sets=ex.sets.map(s=>({weight:s.weight,reps:s.reps})); saveGymData(); renderGym(); toast(t('t_copied_prev', d.slice(5).replace('-','/'))); return; } }
+  for(const d of dates){ const ex=(g[d].exercises||[]).find(e=>e.name===name); if(ex&&ex.sets&&ex.sets.length){ gymWork[ei].sets=ex.sets.map(s=>{ const o={weight:s.weight,reps:s.reps}; if(typeof s.memo==='string'&&s.memo) o.memo=s.memo; return o; }); saveGymData(); renderGym(); toast(t('t_copied_prev', d.slice(5).replace('-','/'))); return; } }
   toast(t('t_no_prev'));
 }
 /* ===== 種目プリセット（カテゴリ別。旧アプリと同形 {部位:[種目]}） ===== */
@@ -1934,7 +1946,7 @@ function exAddCustom(){
   if((gymPresets[exCat]||[]).indexOf(v)<0){ (gymPresets[exCat]=gymPresets[exCat]||[]).push(v); saveGymPresets(); }
   inp.value=''; exRenderGrid(gymPresets[exCat]); toast(t('t_ex_added_cat', esc(v), esc(exCat)));
 }
-function pickEx(name){ gymWork.push({name,sets:[{weight:null,reps:null}]}); saveGymData(); closeExSheet(); renderGym(); toast(t('t_added', esc(name))); }
+function pickEx(name){ const _s0={weight:null,reps:null}; const _pm=gymPrevMemo(name,0); if(_pm) _s0.memo=_pm; gymWork.push({name,sets:[_s0]}); saveGymData(); closeExSheet(); renderGym(); toast(t('t_added', esc(name))); }
 function openGymPad(ei,si,which){
   padTarget='gym:'+ei+':'+si+':'+which; padFresh=true;
   const s=gymWork[ei].sets[si]; const cur= which==='w'?(s.weight==null?'':s.weight):(s.reps==null?'':s.reps);
