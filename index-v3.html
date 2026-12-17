@@ -15,7 +15,7 @@
 :root{
   --bg:#101214; --surface:#16191d; --surface2:#1d2126; --line:#262b31;
   --acc:#c9f04d; --acc-dim:rgba(201,240,77,0.1);
-  --text:#edf0f2; --sub:#8b939b; --faint:#545c64;
+  --text:#edf0f2; --sub:#8b939b; --faint:#7d858d; /* 旧 #545c64（背景との明暗比 2.4〜2.8）→ 4.3〜5.0 */
   --good:#4ade80; --warn:#fbbf24; --bad:#f87171;
   --sab:env(safe-area-inset-bottom,0px); --sat:env(safe-area-inset-top,0px);
 }
@@ -485,6 +485,34 @@ textarea.cf-in{resize:none;line-height:1.5;}
 .su-actions button{flex:1;border-radius:11px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;font-family:'Noto Sans JP';border:1px solid var(--line);}
 .su-share{background:var(--acc);color:#101214;border:none!important;}
 .su-detail{background:var(--surface2);color:var(--text);}
+
+/* ===== 読みやすさ・押しやすさの底上げ（2026-12 UX洗い出し A1〜A3・B1〜B4）=====
+   見た目の雰囲気は変えず、薄い文字の明るさ・最小文字サイズ・押せる範囲だけを上げる。
+   元の定義を上書きする形でここにまとめてある（戻すときはこのブロックを消すだけ）。 */
+/* A2: 10px以下の文字を11pxへ */
+.ctx-strip .auto,.mini .s,.meal-head .kcal small,.mcell .l,.mcell .n small,.water-head .v small,.gymtile .s,.cell small,.rest .meta .l,.cardio-tag,.wtable .av small,.dt-note,.rm-rows .k,.rmtable tr.hd td,.rmtable .ac .d,.an-row .tag,.kpis .k,.nav button,.cal-wd-c,.su-head .seg button,.su-k,.su-calh .parts,.su-m .cl,.su-m .cv small{font-size:11px;}
+/* 枠が詰まっている箇所は1段だけ上げる */
+.v3-badge,.prem-badge,.su-dow span{font-size:10px;}
+.cal-badge{font-size:9px;}
+/* A3: セットの一言メモ（引き継ぎで読む機会が増えるため） */
+.srow-memo{font-size:14px;padding:9px 12px;}
+/* B1: 日付の ‹ › */
+.gym-datebar .dn{padding:2px 4px;gap:0;}
+.gym-datebar .dn button{width:36px;height:44px;}
+/* ボタンを広げた分、日付（例: 12月17日（木））が「…」で切れないよう文字を1段小さくする */
+.gym-datebar .dn .d{font-size:14px;}
+@media (max-width:370px){ .gym-datebar{gap:5px;} .gym-datebar .cal-btn{width:40px;} }
+.period-nav button{width:40px;height:40px;}
+/* B2: セット削除 ✕ */
+.srow-del{width:40px;height:48px;font-size:14px;}
+/* B3: 種目削除 🗑 と 前回コピー */
+.ex-del-btn{min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;}
+.copy-prev{min-height:36px;font-size:12px;padding:6px 12px;}
+/* B4: ストップウォッチはピル全体で開始/終了。計測中は色で分かるようにする */
+.sw-pill{cursor:pointer;min-height:44px;padding:6px 14px;-webkit-tap-highlight-color:transparent;}
+.sw-pill button{pointer-events:none;font-size:12px;}
+.sw-pill.run{border-color:var(--acc);background:var(--acc-dim);}
+.sw-pill.run button{color:var(--acc);}
 </style>
 </head>
 <body>
@@ -590,7 +618,7 @@ textarea.cf-in{resize:none;line-height:1.5;}
       <!-- メニュー選択＋全体ストップウォッチ。datebarと同じくスクロール外の固定ヘッダー（種目が増えても常に見える） -->
       <div class="gym-top">
         <h1 onclick="openMenuSheet()"><span id="gym-title">メニュー未選択</span><span class="car">▾</span></h1>
-        <div class="sw-pill"><span class="t num" id="sw">00:00</span><button onclick="toggleSw()" id="sw-btn" data-i18n="start">開始</button></div>
+        <div class="sw-pill" id="sw-pill" role="button" tabindex="0" onclick="toggleSw()"><span class="t num" id="sw">00:00</span><button type="button" id="sw-btn" tabindex="-1" data-i18n="start">開始</button></div>
       </div>
 
       <!-- カードはここだけスクロール（ヘッダーのボタンは巻き込まれない） -->
@@ -2357,7 +2385,7 @@ function onTimerDone(){
 /* ===== ストップウォッチ（タイムスタンプ基準・タスクキルされても経過込みで自動再開） ===== */
 let swRunning=false, swStart=0, swFrozen=0, swTimer=null;
 function swElapsed(){ return swRunning ? swFrozen + Math.floor((Date.now()-swStart)/1000) : swFrozen; }
-function swRender(){ const e=Math.max(0,swElapsed()); const h=Math.floor(e/3600), m=Math.floor((e%3600)/60), s=e%60; const el=document.getElementById('sw'); if(el) el.textContent=(h>0?(h+':'+String(m).padStart(2,'0')):String(m).padStart(2,'0'))+':'+String(s).padStart(2,'0'); const btn=document.getElementById('sw-btn'); if(btn) btn.textContent=swRunning?t('sw_stop'):t('start'); }
+function swRender(){ const e=Math.max(0,swElapsed()); const h=Math.floor(e/3600), m=Math.floor((e%3600)/60), s=e%60; const el=document.getElementById('sw'); if(el) el.textContent=(h>0?(h+':'+String(m).padStart(2,'0')):String(m).padStart(2,'0'))+':'+String(s).padStart(2,'0'); const btn=document.getElementById('sw-btn'); if(btn) btn.textContent=swRunning?t('sw_stop'):t('start'); const pill=document.getElementById('sw-pill'); if(pill) pill.classList.toggle('run', !!swRunning); }
 function swPersist(){ try{ localStorage.setItem('sw_state', JSON.stringify({running:swRunning,start:swStart,frozen:swFrozen})); }catch(e){} }
 function toggleSw(){
   if(!swRunning){ swRunning=true; swFrozen=0; swStart=Date.now(); swPersist(); clearInterval(swTimer); swRender(); swTimer=setInterval(swRender,1000); } // 開始＝0から新セッション
