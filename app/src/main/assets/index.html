@@ -1142,8 +1142,33 @@ function isPremium(){
 /* ===== クラウド同期（本番ブリッジ移植・Stage4①） ===== */
 const STORAGE_KEYS=['training_records','gym_data','water_data','user_profile','gym_presets','water_quick_btns','activity_presets','weekly_goals','contest_date','contest_name','contest_weight','peak_date','nutrition_goals','display_name_custom'];
 let _syncTimer=null;
-function syncToCloud(uid, delay){ delay=(delay==null?3000:delay); if(!uid) return; if(!isPremium()) return; clearTimeout(_syncTimer); _syncTimer=setTimeout(()=>{ const data={}; STORAGE_KEYS.forEach(k=>{ const v=localStorage.getItem(k); if(v) data[k]=v; }); if(typeof AndroidBridge!=='undefined' && typeof AndroidBridge.saveToFirestore==='function'){ try{ AndroidBridge.saveToFirestore(uid, JSON.stringify(data)); }catch(e){} } else if(typeof firebase!=='undefined' && firebase.firestore){ try{ firebase.firestore().collection('users').doc(uid).set({data:JSON.stringify(data),updatedAt:Date.now()}); }catch(e){} } }, delay); }
-function loadFromCloud(uid){ if(!uid) return; if(!isPremium()) return; if(typeof AndroidBridge!=='undefined' && typeof AndroidBridge.loadFromFirestore==='function'){ try{ AndroidBridge.loadFromFirestore(uid); }catch(e){} } else if(typeof firebase!=='undefined' && firebase.firestore){ try{ firebase.firestore().collection('users').doc(uid).get().then(doc=>{ if(doc.exists) receiveFirestoreData(doc.data().data||'{}'); }); }catch(e){} } }
+// --- 上書き防止（BK-012）---
+// クラウドへの保存は「スマホの中身を丸ごと上書き」する。そのため、この起動中に一度もクラウドを読み込んでいない状態で
+// 保存すると、クラウドにしかない記録（機種変更・入れ直し前の分）を消してしまう。
+// 対策: 保存の前に必ず「読み込んで合流」を済ませる。読み込みが済むまで保存は待たせ、済んだらまとめて1回送る。
+//   state: none=未読込 / pending=読込中 / ready=読込済み（保存してよい） / failed=読込失敗（保存しない）
+const CLOUD_WAIT_MS=6000;      // 読込の応答を待つ時間。クラウドに記録が無い場合ネイティブは何も返さないため、これを過ぎたら「記録なし」とみなす
+const CLOUD_RETRY_MS=60000;    // 読込に失敗したあと、再試行するまでの間隔（オフライン中に毎回エラーを出さない）
+let _cloud={uid:null,state:'none',t:0,want:false}; let _cloudWaitTimer=null;
+function _hasCloudBridge(){ return typeof AndroidBridge!=='undefined' && typeof AndroidBridge.saveToFirestore==='function' && typeof AndroidBridge.loadFromFirestore==='function'; }
+function _cloudReset(){ _cloud={uid:null,state:'none',t:0,want:false}; clearTimeout(_cloudWaitTimer); _cloudWaitTimer=null; clearTimeout(_syncTimer); _syncTimer=null; }
+// 保存してよい状態か。まだなら読込を始める／待つ（待っている間の保存要求は want に控え、読込後に1回だけ送る）
+function _cloudGate(uid){
+  if(!_hasCloudBridge()) return true; // ブラウザ版など（ブリッジ無し）は従来どおり
+  const now=Date.now();
+  if(_cloud.uid!==uid){ _cloud={uid:uid,state:'none',t:0,want:false}; clearTimeout(_cloudWaitTimer); _cloudWaitTimer=null; }
+  if(_cloud.state==='ready') return true;
+  if(_cloud.state==='pending' && now-_cloud.t>=CLOUD_WAIT_MS){ _cloud.state='ready'; return true; } // 応答なし＝クラウドに記録なし
+  _cloud.want=true;
+  if(_cloud.state==='failed' && now-_cloud.t<CLOUD_RETRY_MS) return false; // しばらくは再試行しない（記録はスマホに残っており、次に成功した保存でまとめて送られる）
+  if(_cloud.state==='none' || _cloud.state==='failed') loadFromCloud(uid);
+  if(_cloud.state==='pending'){ clearTimeout(_cloudWaitTimer); _cloudWaitTimer=setTimeout(function(){ if(_cloud.uid===uid && _cloud.want) syncToCloud(uid,0); }, Math.max(0, CLOUD_WAIT_MS-(Date.now()-_cloud.t))+50); }
+  return false;
+}
+function syncToCloud(uid, delay){ delay=(delay==null?3000:delay); if(!uid) return; if(!isPremium()) return; if(!_cloudGate(uid)) return; clearTimeout(_syncTimer); _syncTimer=setTimeout(()=>{ if(!isPremium()) return; if(_hasCloudBridge() && !(_cloud.uid===uid && _cloud.state==='ready')) return; _cloud.want=false; const data={}; STORAGE_KEYS.forEach(k=>{ const v=localStorage.getItem(k); if(v) data[k]=v; }); if(typeof AndroidBridge!=='undefined' && typeof AndroidBridge.saveToFirestore==='function'){ try{ AndroidBridge.saveToFirestore(uid, JSON.stringify(data)); }catch(e){} } else if(typeof firebase!=='undefined' && firebase.firestore){ try{ firebase.firestore().collection('users').doc(uid).set({data:JSON.stringify(data),updatedAt:Date.now()}); }catch(e){} } }, delay); }
+function loadFromCloud(uid){ if(!uid) return; if(!isPremium()) return; if(typeof AndroidBridge!=='undefined' && typeof AndroidBridge.loadFromFirestore==='function'){ if(_cloud.uid!==uid) _cloud={uid:uid,state:'none',t:0,want:false}; _cloud.state='pending'; _cloud.t=Date.now(); try{ AndroidBridge.loadFromFirestore(uid); }catch(e){ _cloud.state='failed'; _cloud.t=Date.now(); } } else if(typeof firebase!=='undefined' && firebase.firestore){ try{ firebase.firestore().collection('users').doc(uid).get().then(doc=>{ if(doc.exists) receiveFirestoreData(doc.data().data||'{}'); }); }catch(e){} } }
+// プレミアムになった瞬間（購入・復元・解放リストの一致）に呼ぶ。読み込んで合流してから、これまでの記録をクラウドへ送る
+function syncAfterPremium(){ try{ if(window.currentUser && window.currentUser.uid && isPremium()) syncToCloud(window.currentUser.uid, 0); }catch(e){} }
 // 日付ごとに最終更新時刻 u で新しい方を採用（多端末で更新が伝播するように）
 function mergeRecordsByDate(localArr, cloudArr){
   const by={};
@@ -1167,8 +1192,11 @@ function receiveFirestoreData(jsonStr){
     });
     try{ renderToday(); }catch(e){} try{ if(document.getElementById('pg-data').classList.contains('active')) renderData(); }catch(e){} try{ if(document.getElementById('pg-gym').classList.contains('active')) renderGym(); }catch(e){}
     toast(t('t_synced'));
+    _cloudLoaded();
   }catch(e){}
 }
+// クラウドの内容をスマホ側へ合流し終えた。以後の保存を許可し、待たせていた分があれば送る
+function _cloudLoaded(){ try{ const u=window.currentUser&&window.currentUser.uid; if(!u || _cloud.uid!==u) return; _cloud.state='ready'; clearTimeout(_cloudWaitTimer); _cloudWaitTimer=null; if(_cloud.want) syncToCloud(u, 0); }catch(e){} }
 
 /* ===== 日付ヘルパ（day_start_hour 対応で本番 todayKey と整合） ===== */
 function fmt(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -1372,12 +1400,12 @@ function onFirebaseSignIn(uid,name,email){ window.currentUser={uid:uid,name:name
   // 管理者解放/会員状態を即反映（現在の画面を再描画）
   _refreshAfterAuth();
   // 解放リストの照合（非同期）。結果が変わったときだけ、会員表示とクラウド読込をやり直す
-  checkPremiumGrant(uid,email).then(function(changed){ if(!changed) return; try{ renderAccountCard(); renderPremiumCard(); }catch(e){} if(isGranted()) loadFromCloud(uid); _refreshAfterAuth(); }).catch(function(){});
+  checkPremiumGrant(uid,email).then(function(changed){ if(!changed) return; try{ renderAccountCard(); renderPremiumCard(); }catch(e){} if(isGranted()) syncAfterPremium(); _refreshAfterAuth(); }).catch(function(){});
 }
-function onFirebaseSignOut(){ window.currentUser=null; clearLocalUserData(); curDate=logicalToday(); try{renderToday();}catch(e){} try{renderGym();}catch(e){} try{renderData();}catch(e){} try{renderSet();}catch(e){} toast(t('t_signout_done')); }
-function onAccountDeleted(ok,msg){ window.currentUser=null; if(ok){ try{localStorage.clear();}catch(e){} } renderAccountCard(); if(ok){ toast(t('t_acc_deleted')); setTimeout(()=>{ try{location.reload();}catch(e){} }, 1000); } else { var m=String(msg||''); toast(/recent|RECENT_LOGIN|re-?authenticat|sensitive/i.test(m) ? t('t_acc_del_reauth') : t('t_acc_del_fail')); } }
-function onPremiumPurchased(){ try{localStorage.setItem('is_premium','true');}catch(e){} closePaywall(); renderPremiumCard(); renderAccountCard(); toast(t('t_premium_welcome')); }
-function onPremiumRestored(ok){ if(ok){ try{localStorage.setItem('is_premium','true');}catch(e){} } renderPremiumCard(); toast(ok?t('t_restored'):t('t_not_restored')); }
+function onFirebaseSignOut(){ window.currentUser=null; _cloudReset(); clearLocalUserData(); curDate=logicalToday(); try{renderToday();}catch(e){} try{renderGym();}catch(e){} try{renderData();}catch(e){} try{renderSet();}catch(e){} toast(t('t_signout_done')); }
+function onAccountDeleted(ok,msg){ window.currentUser=null; _cloudReset(); if(ok){ try{localStorage.clear();}catch(e){} } renderAccountCard(); if(ok){ toast(t('t_acc_deleted')); setTimeout(()=>{ try{location.reload();}catch(e){} }, 1000); } else { var m=String(msg||''); toast(/recent|RECENT_LOGIN|re-?authenticat|sensitive/i.test(m) ? t('t_acc_del_reauth') : t('t_acc_del_fail')); } }
+function onPremiumPurchased(){ try{localStorage.setItem('is_premium','true');}catch(e){} closePaywall(); renderPremiumCard(); renderAccountCard(); toast(t('t_premium_welcome')); syncAfterPremium(); }
+function onPremiumRestored(ok){ if(ok){ try{localStorage.setItem('is_premium','true');}catch(e){} } renderPremiumCard(); toast(ok?t('t_restored'):t('t_not_restored')); if(ok) syncAfterPremium(); }
 function receiveImportData(str){
   try{
     const obj=JSON.parse(str);
@@ -1487,7 +1515,7 @@ window.addEventListener('scroll', function(e){ const t=e.target; if(t===document
 // キーボードの開閉で画面の高さが変わったあと: ずれを戻し、入力中の欄が隠れていれば見える位置へ
 if(window.visualViewport){ window.visualViewport.addEventListener('resize', function(){ setTimeout(function(){ _kbResetOuter(); const el=document.activeElement; if(_kbIsText(el) && !(el.closest && el.closest('.sheet, .pad'))) _kbReveal(el, false, true); }, 120); }); }
 // 本番ネイティブが呼ぶトースト（クラウド保存/通知設定/課金メッセージ等）。第2引数isErrorは現状未使用
-function showToast(msg, isError){ toast(msg); }
+function showToast(msg, isError){ try{ if(/^読み込みエラー/.test(String(msg||'')) && _cloud.state==='pending'){ _cloud.state='failed'; _cloud.t=Date.now(); clearTimeout(_cloudWaitTimer); _cloudWaitTimer=null; } }catch(e){} toast(msg); }
 // お問い合わせ送信結果のコールバック（sendContactForm後にネイティブが呼ぶ）
 function onContactSent(ok, msg){ setContactSending(false); if(ok){ try{ closeContactSheet(); document.getElementById('contact-subject').value=''; document.getElementById('contact-body').value=''; }catch(e){} } toast(ok ? t('t_contact_sent') : (msg || t('t_contact_fail'))); }
 
